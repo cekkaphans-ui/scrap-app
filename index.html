@@ -2,8 +2,16 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>รับซื้อโลหะ — Starter</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>รับซื้อโลหะ</title>
+<!-- PWA: ลงหน้าจอโฮม → เปิดเต็มจอ ไม่มีแถบ URL -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="รับซื้อโลหะ">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#333F49">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
   :root{--ink:#17150F;--sub:#6B655A;--card:#FCFBF8;--line:#E4DFD4;--green:#15803D;--copper:#B45309;--steel:#333F49;--paper:#EEEBE4}
   *{box-sizing:border-box}
@@ -153,6 +161,27 @@
       <button class="btn sec" onclick="show('history')">← กลับ</button>
     </div>
 
+    <!-- เพิ่มสินค้าใหม่ -->
+    <div id="newMetal" class="hide">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <span onclick="show('prices')" style="cursor:pointer;font-size:16px">← กลับ</span>
+        <h1 style="margin:0">เพิ่มสินค้า</h1>
+        <span style="width:44px"></span>
+      </div>
+      <div class="card">
+        <div class="muted" style="font-size:13px">ชื่อสินค้า</div>
+        <input id="nmName" placeholder="เช่น สายปอก, ล้อแม็ก">
+
+        <div class="muted" style="font-size:13px;margin-top:14px">หมวด — แตะเลือกที่มี หรือพิมพ์สร้างใหม่</div>
+        <div id="nmCatChips" class="row" style="flex-wrap:wrap;gap:6px;margin-top:6px"></div>
+        <input id="nmNewCat" placeholder="+ พิมพ์เพื่อสร้างหมวดใหม่" oninput="onNewCatType()">
+
+        <div class="muted" style="font-size:13px;margin-top:14px">ราคารับซื้อวันนี้ (บาท/กก.)</div>
+        <input id="nmPrice" inputmode="decimal" pattern="[0-9]*" placeholder="0">
+      </div>
+      <button class="btn" onclick="saveNewMetal()">✓ บันทึกสินค้า</button>
+    </div>
+
     <!-- add item -->
     <div id="add" class="hide">
       <div class="row" style="justify-content:space-between;align-items:center">
@@ -262,7 +291,7 @@ async function loadConfig(){
 }
 
 // ---------- UI navigate ----------
-function show(s){ ['home','prices','receipt','add','history','detail'].forEach(x=>document.getElementById(x).classList.add('hide'));
+function show(s){ ['home','prices','receipt','add','history','detail','newMetal'].forEach(x=>document.getElementById(x).classList.add('hide'));
   document.getElementById(s).classList.remove('hide');
   if(s==='prices')renderPrices(); if(s==='receipt')renderReceipt(); if(s==='add')renderMetals();
   if(s==='history')loadHistory(); }
@@ -401,16 +430,36 @@ function renderPrices(){
       </span></div></div>`).join('')
   ).join('')||'<p class="muted">ยังไม่มีสินค้า — กด ＋ เพิ่มสินค้า</p>';
 }
-async function addMetal(){
-  const name=(prompt('ชื่อสินค้าใหม่ (เช่น สายปอก, ล้อแม็ก)')||'').trim(); if(!name)return;
-  const known=[...new Set(metals.map(m=>m.category).filter(Boolean))];
-  const category=(prompt('หมวด'+(known.length?' (มีอยู่: '+known.join(', ')+')':'')+'\nเช่น ทองแดง, ทองเหลือง, อลูมิเนียม')||'').trim()||null;
-  const icon=(prompt('ไอคอน emoji (ไม่ใส่ก็ได้)','🔩')||'').trim();
-  const price=parseFloat(prompt('ราคารับซื้อวันนี้ (บาท/กก.)','0'))||0;
+// ---- เพิ่มสินค้าใหม่ (ฟอร์ม: ชื่อพิมพ์ / หมวดเลือกหรือพิมพ์ใหม่ / ราคาแป้นตัวเลข) ----
+let nmCat=null;
+function addMetal(){
+  nmCat=null;
+  document.getElementById('nmName').value='';
+  document.getElementById('nmNewCat').value='';
+  document.getElementById('nmPrice').value='';
+  renderNmCats();
+  show('newMetal');
+}
+function renderNmCats(){
+  const cats=[...new Set(metals.map(m=>m.category).filter(Boolean))];
+  const box=document.getElementById('nmCatChips');
+  box.innerHTML = cats.length
+    ? cats.map(c=>`<button class="metal ${nmCat===c?'on':''}" style="padding:6px 12px"
+        onclick="pickNmCat('${c}')">${c}</button>`).join('')
+    : '<span class="muted" style="font-size:12px">ยังไม่มีหมวด — พิมพ์สร้างใหม่ด้านล่างได้เลย</span>';
+}
+function pickNmCat(c){ nmCat=(nmCat===c?null:c); document.getElementById('nmNewCat').value=''; renderNmCats(); }
+function onNewCatType(){ if(document.getElementById('nmNewCat').value.trim()){ nmCat=null; renderNmCats(); } }
+async function saveNewMetal(){
+  const name=document.getElementById('nmName').value.trim();
+  if(!name){ alert('ใส่ชื่อสินค้าก่อนนะ'); return; }
+  const newCat=document.getElementById('nmNewCat').value.trim();
+  const category=newCat||nmCat||null;          // พิมพ์ใหม่ = สร้างหมวดใหม่ / ไม่งั้นใช้ที่เลือก
+  const price=parseFloat(document.getElementById('nmPrice').value)||0;
   const {data,error}=await sb.from('metals')
-    .insert({shop_id:shop.id,name,category,icon,price,sort_order:metals.length}).select().single();
+    .insert({shop_id:shop.id,name,category,price,sort_order:metals.length}).select().single();
   if(error){ alert('เพิ่มไม่สำเร็จ: '+error.message); return; }
-  metals.push(data); renderPrices();
+  metals.push(data); show('prices');
 }
 async function renameMetal(id){
   const m=metals.find(x=>x.id===id);
